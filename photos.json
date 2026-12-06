@@ -9,10 +9,10 @@
   "photos": [
     {
       "id": "photo-mwv8pwrw-snv5",
-      "title": "120152540011",
-      "photographer": "Silas Hörz",
-      "instagram": "",
-      "description": "White Lion",
+      "title": "White Lion",
+      "photographer": "Samuel Knecht",
+      "instagram": "@m77samy",
+      "description": "",
       "location_name": "",
       "has_location": false,
       "latitude": null,
@@ -38,13 +38,21 @@
           "filename": "photo-mwv8pwrw-snv5.bin",
           "width": 2560,
           "height": 1697,
-          "aspect_ratio": 1.5085
+          "aspect_ratio": 1.5085,
+          "camera": "Nikon F601",
+          "lens": "Tamron",
+          "focal_length": "90mm Macro",
+          "iso": "200"
         },
         {
           "filename": "photo-mwv8pyyq-gpvl.bin",
           "width": 2560,
           "height": 1697,
-          "aspect_ratio": 1.5085
+          "aspect_ratio": 1.5085,
+          "camera": "Nikon F601",
+          "lens": "Tamron",
+          "focal_length": "90mm Macro",
+          "iso": "200"
         }
       ],
       "views": 0,
