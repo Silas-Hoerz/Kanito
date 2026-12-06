@@ -1522,7 +1522,8 @@
                         shutter: fileShutter,
                         iso: fileIso,
                         lat: fileLat,
-                        lng: fileLng
+                        lng: fileLng,
+                        rotation: 0
                     };
 
                     currentStackItems.push(item);
@@ -1617,6 +1618,10 @@
                         ? `<button type="button" class="stack-btn-mini move-right-btn" data-idx="${index}" title="Move later in stack sequence">▶</button>`
                         : `<button type="button" class="stack-btn-mini" disabled>▶</button>`;
 
+                    const rotLeftBtn = `<button type="button" class="stack-btn-mini rotate-left-btn" data-idx="${index}" title="Rotate 90° counter-clockwise">↺</button>`;
+                    const rotRightBtn = `<button type="button" class="stack-btn-mini rotate-right-btn" data-idx="${index}" title="Rotate 90° clockwise">↻</button>`;
+                    const rotBadge = item.rotation ? ` <span style="color:#fbbf24; font-family:var(--font-mono);">(${item.rotation}°)</span>` : '';
+
                     const makeHeroBtn = !isHero
                         ? `<button type="button" class="stack-btn-mini hero-btn" data-idx="${index}" title="Set as Hero cover photo">⭐ Hero</button>`
                         : '';
@@ -1624,8 +1629,9 @@
                     const removeBtn = `<button type="button" class="stack-btn-mini stack-btn-danger remove-item-btn" data-idx="${index}" title="Remove photo from stack">✕ Remove</button>`;
 
                     const thumbSrc = item.previewUrl || '';
+                    const thumbStyle = getThumbRotationStyle(item.rotation);
                     const imgTag = thumbSrc
-                        ? `<img src="${thumbSrc}" class="stack-thumb-img" alt="Photo ${index + 1}">`
+                        ? `<img src="${thumbSrc}" class="stack-thumb-img" style="${thumbStyle}" alt="Photo ${index + 1}">`
                         : `<div style="color:var(--muted); font-size:11px; text-align:center; padding:12px; font-family:var(--font-mono);">Decrypting preview...</div>`;
 
                     card.innerHTML = `
@@ -1636,16 +1642,24 @@
                         <div class="stack-item-details">
                             <div class="stack-item-name" title="${item.name || item.filename || ''}">${item.name || item.filename || 'Photo'}</div>
                             <div style="font-size:10px; color:var(--muted); display:flex; justify-content:space-between;">
-                                <span>${item.type === 'existing' ? 'Synced Asset' : 'New Upload'}</span>
+                                <span>${item.type === 'existing' ? 'Synced Asset' : 'New Upload'}${rotBadge}</span>
                                 <span>${item.sizeStr || ''}</span>
                             </div>
-                            <div class="stack-item-actions">
-                                <div style="display:flex; gap:3px;">
-                                    ${moveLeftBtn}
-                                    ${moveRightBtn}
-                                    ${makeHeroBtn}
+                            <div class="stack-item-actions" style="flex-direction:column; align-items:stretch; gap:4px;">
+                                <div style="display:flex; justify-content:space-between; gap:3px;">
+                                    <div style="display:flex; gap:3px;">
+                                        ${moveLeftBtn}
+                                        ${moveRightBtn}
+                                    </div>
+                                    <div style="display:flex; gap:3px;">
+                                        ${rotLeftBtn}
+                                        ${rotRightBtn}
+                                    </div>
                                 </div>
-                                ${removeBtn}
+                                <div style="display:flex; justify-content:space-between; gap:3px;">
+                                    ${makeHeroBtn || '<span></span>'}
+                                    ${removeBtn}
+                                </div>
                             </div>
                         </div>
                     `;
@@ -1674,6 +1688,30 @@
                         if (idx < currentStackItems.length - 1) {
                             const tmp = currentStackItems.splice(idx, 1)[0];
                             currentStackItems.splice(idx + 1, 0, tmp);
+                            renderStackManagerUI();
+                            updatePreviewFrame();
+                        }
+                    });
+                });
+
+                stackGrid.querySelectorAll('.rotate-left-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        const idx = parseInt(btn.dataset.idx, 10);
+                        if (currentStackItems[idx]) {
+                            currentStackItems[idx].rotation = ((currentStackItems[idx].rotation || 0) + 270) % 360;
+                            renderStackManagerUI();
+                            updatePreviewFrame();
+                        }
+                    });
+                });
+
+                stackGrid.querySelectorAll('.rotate-right-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        const idx = parseInt(btn.dataset.idx, 10);
+                        if (currentStackItems[idx]) {
+                            currentStackItems[idx].rotation = ((currentStackItems[idx].rotation || 0) + 90) % 360;
                             renderStackManagerUI();
                             updatePreviewFrame();
                         }
@@ -1729,9 +1767,57 @@
                 return window.btoa(bin);
             }
 
+            function getThumbRotationStyle(rotation) {
+                const rot = ((rotation || 0) % 360 + 360) % 360;
+                if (rot === 0) return '';
+                const scale = (rot === 90 || rot === 270) ? 0.75 : 1;
+                return `transform: rotate(${rot}deg) scale(${scale}); object-fit: contain;`;
+            }
+
+            async function encodeRotatedWebP(source, rotation) {
+                const maxDim = 2560; // 2.5K high resolution for crisp zoom on desktop & mobile
+                let w = source.naturalWidth || source.width;
+                let h = source.naturalHeight || source.height;
+                if (w > maxDim || h > maxDim) {
+                    if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+                    else { w = Math.round((w * maxDim) / h); h = maxDim; }
+                }
+
+                const rot = ((rotation || 0) % 360 + 360) % 360;
+                const swap = (rot === 90 || rot === 270);
+                const outW = swap ? h : w;
+                const outH = swap ? w : h;
+
+                const canvas = document.createElement('canvas');
+                canvas.width = outW;
+                canvas.height = outH;
+                const ctx = canvas.getContext('2d');
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
+
+                if (rot !== 0) {
+                    ctx.translate(outW / 2, outH / 2);
+                    ctx.rotate((rot * Math.PI) / 180);
+                    ctx.drawImage(source, -w / 2, -h / 2, w, h);
+                } else {
+                    ctx.drawImage(source, 0, 0, w, h);
+                }
+
+                // Visually lossless WebP compression at 0.90
+                const blob = await new Promise(r => canvas.toBlob(r, 'image/webp', 0.90));
+                const ab = await blob.arrayBuffer();
+                const scrambled = scramble(ab);
+                return {
+                    base64: toBase64(scrambled),
+                    width: outW,
+                    height: outH,
+                    aspect_ratio: Number((outW / outH).toFixed(4))
+                };
+            }
+
             async function fetchDecryptedBlobUrl(filename) {
                 try {
-                    const res = await fetch('/photos/data/' + filename);
+                    const res = await fetch('/photos/data/' + filename, { cache: 'no-store' });
                     if (!res.ok) return null;
                     const ab = await res.arrayBuffer();
                     const bytes = new Uint8Array(ab);
@@ -1868,7 +1954,8 @@
                     focal_length: img.focal_length || photo.focal_length || '',
                     aperture: img.aperture || photo.aperture || '',
                     shutter: img.shutter || photo.shutter || '',
-                    iso: img.iso || photo.iso || ''
+                    iso: img.iso || photo.iso || '',
+                    rotation: 0
                 }));
 
                 // Update UI state to Edit mode
@@ -1941,11 +2028,13 @@
                         const cardImg = document.querySelector(`.stack-item-card[data-id="${item.id}"] img`);
                         if (cardImg) {
                             cardImg.src = url;
+                            cardImg.style.cssText = getThumbRotationStyle(item.rotation);
                         } else {
                             const wrap = document.querySelector(`.stack-item-card[data-id="${item.id}"] .stack-thumb-wrap`);
                             if (wrap) {
                                 const isHero = (item.id === currentStackItems[0].id);
-                                wrap.innerHTML = `<img src="${url}" class="stack-thumb-img" alt="Photo"><div class="${isHero ? 'stack-hero-badge' : 'stack-order-badge'}">${isHero ? '⭐ HERO (Cover)' : '#' + (itemIdx + 1)}</div>`;
+                                const thumbStyle = getThumbRotationStyle(item.rotation);
+                                wrap.innerHTML = `<img src="${url}" class="stack-thumb-img" style="${thumbStyle}" alt="Photo"><div class="${isHero ? 'stack-hero-badge' : 'stack-order-badge'}">${isHero ? '⭐ HERO (Cover)' : '#' + (itemIdx + 1)}</div>`;
                             }
                         }
                     }
@@ -2010,46 +2099,47 @@
                 publishBtn.disabled = true;
 
                 try {
-                    const newItems = currentStackItems.filter(item => item.type === 'new');
+                    const itemsToProcess = currentStackItems.filter(item => item.type === 'new' || (item.type === 'existing' && item.rotation));
 
-                    // 1. Process & Upload any newly added files
-                    for (let i = 0; i < newItems.length; i++) {
-                        const item = newItems[i];
-                        setStatus(`⏳ ${i + 1}/${newItems.length}: Scaling, optimizing and encrypting "${item.name}"...`);
+                    // 1. Process & Upload any newly added files or rotated existing assets
+                    for (let i = 0; i < itemsToProcess.length; i++) {
+                        const item = itemsToProcess[i];
+                        const isNew = item.type === 'new';
+                        setStatus(`⏳ ${i + 1}/${itemsToProcess.length}: ${isNew ? 'Scaling, optimizing and encrypting' : 'Rotating and re-encrypting'} "${item.name}"...`);
 
-                        let source = item.convertedCanvas;
+                        let source = isNew ? item.convertedCanvas : null;
                         if (!source) {
+                            if (!item.previewUrl) {
+                                item.previewUrl = await fetchDecryptedBlobUrl(item.filename);
+                                if (!item.previewUrl) throw new Error(`Could not load "${item.filename}" for rotation.`);
+                            }
                             const img = new Image();
                             img.src = item.previewUrl;
-                            await new Promise(r => img.onload = r);
+                            await new Promise((resolve, reject) => {
+                                img.onload = resolve;
+                                img.onerror = () => reject(new Error(`Failed to decode "${item.name || item.filename}"`));
+                            });
                             source = img;
                         }
 
-                        const canvas = document.createElement('canvas');
-                        const maxDim = 2560; // 2.5K high resolution for crisp zoom on desktop & mobile
-                        let w = source.naturalWidth || source.width;
-                        let h = source.naturalHeight || source.height;
-                        if (w > maxDim || h > maxDim) {
-                            if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
-                            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+                        const encoded = await encodeRotatedWebP(source, item.rotation);
+
+                        let binFilename = item.filename;
+                        let existingSha = undefined;
+                        if (isNew) {
+                            const newBinId = 'photo-' + Date.now().toString(36) + '-' + Math.random().toString(36).substring(2, 6);
+                            binFilename = newBinId + '.bin';
+                        } else {
+                            const existingRes = await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/photos/data/${binFilename}`, {
+                                headers: { 'Authorization': 'Bearer ' + token }
+                            });
+                            if (existingRes.ok) {
+                                const existingData = await existingRes.json();
+                                existingSha = existingData.sha;
+                            }
                         }
-                        canvas.width = w;
-                        canvas.height = h;
-                        const ctx = canvas.getContext('2d');
-                        ctx.imageSmoothingEnabled = true;
-                        ctx.imageSmoothingQuality = 'high';
-                        ctx.drawImage(source, 0, 0, w, h);
 
-                        // Visually lossless WebP compression at 0.90
-                        const blob = await new Promise(r => canvas.toBlob(r, 'image/webp', 0.90));
-                        const ab = await blob.arrayBuffer();
-                        const scrambled = scramble(ab);
-                        const base64 = toBase64(scrambled);
-
-                        const newBinId = 'photo-' + Date.now().toString(36) + '-' + Math.random().toString(36).substring(2, 6);
-                        const binFilename = newBinId + '.bin';
-
-                        setStatus(`⏳ Uploading photo ${i + 1}/${newItems.length} (${binFilename}) to GitHub...`);
+                        setStatus(`⏳ Uploading photo ${i + 1}/${itemsToProcess.length} (${binFilename}) to GitHub...`);
 
                         const binRes = await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/photos/data/${binFilename}`, {
                             method: 'PUT',
@@ -2058,8 +2148,9 @@
                                 'Content-Type': 'application/json'
                             },
                             body: JSON.stringify({
-                                message: `Upload photo stack asset ${binFilename}`,
-                                content: base64
+                                message: isNew ? `Upload photo stack asset ${binFilename}` : `Rotate photo stack asset ${binFilename}`,
+                                content: encoded.base64,
+                                ...(existingSha ? { sha: existingSha } : {})
                             })
                         });
 
@@ -2069,10 +2160,11 @@
                         }
 
                         item.filename = binFilename;
-                        item.width = w;
-                        item.height = h;
-                        item.aspect_ratio = Number((w / h).toFixed(4));
+                        item.width = encoded.width;
+                        item.height = encoded.height;
+                        item.aspect_ratio = encoded.aspect_ratio;
                         item.type = 'existing';
+                        item.rotation = 0;
                     }
 
                     // 2. Prepare final stack images array
