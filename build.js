@@ -1,4 +1,5 @@
 import fs from 'fs/promises';
+import crypto from 'crypto';
 import { marked } from 'marked';
 
 const DOMAIN = "https://kanito.de";
@@ -182,21 +183,317 @@ function renderTemplate(template, {
     image,
     url,
     year,
+    robots = 'index, follow',
     jsonLd = '',
     content,
     themeStyles = '',
     shaderPalette = DEFAULT_SHADER_PALETTE
 }) {
     return template
-        .replace(/{{TITLE}}/g, title)
-        .replace(/{{DESCRIPTION}}/g, description)
-        .replace(/{{IMAGE}}/g, image)
-        .replace(/{{URL}}/g, url)
-        .replace(/{{YEAR}}/g, year)
-        .replace('{{JSON_LD}}', jsonLd)
-        .replace('{{THEME_STYLES}}', themeStyles)
-        .replace('{{SHADER_PALETTE}}', shaderPalette)
-        .replace('{{CONTENT}}', content);
+        .replace(/{{TITLE}}/g, () => title)
+        .replace(/{{DESCRIPTION}}/g, () => description)
+        .replace(/{{IMAGE}}/g, () => image)
+        .replace(/{{URL}}/g, () => url)
+        .replace(/{{YEAR}}/g, () => year)
+        .replace(/{{ROBOTS}}/g, () => robots)
+        .replace('{{JSON_LD}}', () => jsonLd)
+        .replace('{{THEME_STYLES}}', () => themeStyles)
+        .replace('{{SHADER_PALETTE}}', () => shaderPalette)
+        .replace('{{CONTENT}}', () => content);
+}
+
+function createProtectedEmailBundle() {
+    // Reconstruct target address from XOR-masked byte arrays (M = 0x5A) so no plaintext email resides in source
+    const M = 0x5A;
+    const dec = (arr) => arr.map((b) => String.fromCharCode(b ^ M)).join('');
+    const local = dec([45, 63, 56]);
+    const domain = dec([49, 59, 52, 51, 46, 53]);
+    const tld = dec([62, 63]);
+    const fullAddr = local + String.fromCharCode(64) + domain + String.fromCharCode(46) + tld;
+
+    // Per-build randomized permutation + XOR/affine byte encoding
+    const key = Array.from(crypto.randomBytes(16));
+    const salt = (crypto.randomInt(125) * 2) + 1;
+    const add = crypto.randomInt(1, 256);
+
+    const perm = Array.from({ length: fullAddr.length }, (_, i) => i);
+    for (let i = perm.length - 1; i > 0; i--) {
+        const j = crypto.randomInt(i + 1);
+        [perm[i], perm[j]] = [perm[j], perm[i]];
+    }
+
+    const shuffled = new Array(fullAddr.length);
+    for (let pos = 0; pos < fullAddr.length; pos++) {
+        const idx = perm[pos];
+        const code = fullAddr.charCodeAt(idx);
+        shuffled[pos] = ((code ^ key[idx % key.length]) + ((idx * salt + add) & 0xFF)) & 0xFF;
+    }
+
+    // Build-time decode self-check
+    const checkArr = new Array(perm.length);
+    for (let pos = 0; pos < perm.length; pos++) {
+        const idx = perm[pos];
+        const raw = (shuffled[pos] - ((idx * salt + add) & 0xFF) + 256) & 0xFF;
+        checkArr[idx] = String.fromCharCode(raw ^ key[idx % key.length]);
+    }
+    if (checkArr.join('') !== fullAddr) {
+        throw new Error('Protected email encode/decode self-check failed.');
+    }
+
+    // Per-build randomized CSS class prefix & chaff for <noscript> fallback
+    const p = 'k' + crypto.randomBytes(2).toString('hex');
+    const chaff1 = crypto.randomBytes(3).toString('hex');
+    const chaff2 = crypto.randomBytes(3).toString('hex');
+
+    const htmlEnt = (str) => Array.from(str).map((ch, idx) => {
+        const cp = ch.charCodeAt(0);
+        return (idx % 2 === 0) ? `&#${cp};` : `&#x${cp.toString(16)};`;
+    }).join('');
+
+    const buildWidget = (lang) => {
+        const isDe = lang === 'de';
+        const btnLabel = isDe ? 'E-Mail-Adresse anzeigen' : 'Show email address';
+        const ariaText = isDe
+            ? `E-Mail-Adresse: ${local} (bei) ${domain} (Punkt) ${tld}`
+            : `Email address: ${local} (at-sign) ${domain} (period) ${tld}`;
+
+        // Scrambled DOM order visually reassembled via CSS Flexbox order; @ and . injected via CSS ::before
+        const noscriptMarkup =
+            `<span class="${p}_wrap" role="img" aria-label="${ariaText}">` +
+            `<span class="${p}_o5" aria-hidden="true">${htmlEnt(tld)}</span>` +
+            `<span class="${p}_x" aria-hidden="true">${htmlEnt(chaff1)}</span>` +
+            `<span class="${p}_dot" aria-hidden="true"></span>` +
+            `<span class="${p}_o3" aria-hidden="true">${htmlEnt(domain)}</span>` +
+            `<span class="${p}_x" aria-hidden="true">${htmlEnt(chaff2)}</span>` +
+            `<span class="${p}_at" aria-hidden="true"></span>` +
+            `<span class="${p}_o1" aria-hidden="true">${htmlEnt(local)}</span>` +
+            `</span>`;
+
+        return `<span class="protected-mail" data-pm-lang="${lang}">` +
+            `<button type="button" class="pm-reveal-btn" aria-expanded="false">` +
+            `<svg class="pm-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>` +
+            `<span class="pm-btn-label">${btnLabel}</span>` +
+            `</button>` +
+            `<span class="pm-mount"></span>` +
+            `<noscript>${noscriptMarkup}</noscript>` +
+            `</span>`;
+    };
+
+    const styles = `
+        .hidden-access {
+            position: absolute;
+            left: -9999px;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            opacity: 0;
+            pointer-events: none;
+        }
+        .address-box {
+            margin: 0.5rem 0 1.25rem;
+            line-height: 1.6;
+        }
+        .backlink-area {
+            margin-top: 2.5rem;
+            padding-top: 1.25rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            font-size: 0.85rem;
+            opacity: 0.75;
+        }
+        .protected-mail {
+            display: inline-flex;
+            align-items: center;
+            vertical-align: middle;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+        .pm-reveal-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            background: rgba(0, 180, 210, 0.12);
+            color: var(--c-high);
+            border: 1px solid var(--c-mid);
+            border-radius: 4px;
+            padding: 0.35rem 0.75rem;
+            font-family: var(--font-mono);
+            font-size: 0.85rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .pm-reveal-btn:hover {
+            background: var(--c-mid);
+            color: #ffffff;
+            box-shadow: 0 0 14px rgba(0, 180, 210, 0.35);
+        }
+        .pm-reveal-btn:focus-visible {
+            outline: 2px solid #ffffff;
+            outline-offset: 2px;
+        }
+        .pm-reveal-btn[hidden] {
+            display: none !important;
+        }
+        .${p}_wrap {
+            display: inline-flex;
+            flex-direction: row;
+            align-items: baseline;
+            flex-wrap: nowrap;
+            user-select: text;
+            font-family: var(--font-mono);
+            color: var(--c-mid);
+        }
+        .${p}_o1 { order: 1; }
+        .${p}_at { order: 2; }
+        .${p}_at::before { content: "\\0040"; }
+        .${p}_o3 { order: 3; }
+        .${p}_dot { order: 4; }
+        .${p}_dot::before { content: "\\002E"; }
+        .${p}_o5 { order: 5; }
+        .${p}_x { display: none !important; }
+    `;
+
+    const payloadJson = JSON.stringify({
+        d: shuffled,
+        p: perm,
+        k: key,
+        s: salt,
+        a: add
+    });
+
+    const scriptHtml = `
+<noscript><style>.pm-reveal-btn{display:none!important;}</style></noscript>
+<script>
+(function () {
+    const payload = ${payloadJson};
+    const t0 = Date.now();
+    let humanSignals = 0;
+    const bump = () => { humanSignals++; };
+    ['pointermove', 'touchstart', 'keydown', 'scroll'].forEach((ev) => {
+        window.addEventListener(ev, bump, { passive: true, once: true });
+    });
+
+    function decodeAddr() {
+        const out = new Array(payload.p.length);
+        let check = 0;
+        for (let pos = 0; pos < payload.p.length; pos++) {
+            const idx = payload.p[pos];
+            const raw = (payload.d[pos] - ((idx * payload.s + payload.a) & 0xFF) + 256) & 0xFF;
+            const ch = raw ^ payload.k[idx % payload.k.length];
+            check = (check + ch) & 0xFFFF;
+            out[idx] = String.fromCharCode(ch);
+        }
+        return check > 0 ? out.join('') : '';
+    }
+
+    function copyText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+        }
+        return fallbackCopy(text);
+    }
+
+    function fallbackCopy(text) {
+        return new Promise((resolve) => {
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.setAttribute('readonly', '');
+                ta.style.position = 'fixed';
+                ta.style.left = '-9999px';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+            } catch (e) {}
+            resolve();
+        });
+    }
+
+    document.querySelectorAll('.protected-mail').forEach((widget) => {
+        const btn = widget.querySelector('.pm-reveal-btn');
+        const label = widget.querySelector('.pm-btn-label');
+        const mount = widget.querySelector('.pm-mount');
+        if (!btn || !mount) return;
+        const lang = widget.getAttribute('data-pm-lang') === 'en' ? 'en' : 'de';
+        let pendingTs = 0;
+
+        btn.addEventListener('click', (e) => {
+            if (!e.isTrusted || widget.dataset.pmDone === '1') return;
+
+            const suspicious = (navigator.webdriver === true) || (Date.now() - t0 < 250 && humanSignals === 0);
+            if (suspicious && pendingTs === 0) {
+                pendingTs = Date.now();
+                if (label) {
+                    label.textContent = lang === 'de' ? 'Bitte erneut klicken zum Bestätigen' : 'Click again to confirm';
+                }
+                return;
+            }
+            if (pendingTs > 0 && (Date.now() - pendingTs) < 350) {
+                return;
+            }
+
+            widget.dataset.pmDone = '1';
+            const addr = decodeAddr();
+            const shadow = mount.attachShadow({ mode: 'closed' });
+
+            const style = document.createElement('style');
+            style.textContent =
+                '.pm-box{display:inline-flex;align-items:center;gap:0.55rem;flex-wrap:wrap;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;}' +
+                '.pm-link{color:rgba(0,180,210,0.95);text-decoration:none;border-bottom:1px solid rgba(0,180,210,0.45);padding-bottom:1px;font-size:0.95rem;transition:color 0.2s,border-color 0.2s;}' +
+                '.pm-link:hover,.pm-link:focus-visible{color:#ffffff;border-color:#ffffff;outline:none;}' +
+                '.pm-copy-btn{background:rgba(255,255,255,0.06);color:#e6ffff;border:1px solid rgba(255,255,255,0.22);border-radius:4px;padding:0.22rem 0.55rem;font-family:inherit;font-size:0.75rem;font-weight:700;cursor:pointer;transition:all 0.2s;}' +
+                '.pm-copy-btn:hover{border-color:rgba(0,180,210,0.9);color:rgba(0,180,210,0.95);background:rgba(0,180,210,0.12);}' +
+                '.pm-copy-btn:focus-visible{outline:2px solid #ffffff;outline-offset:2px;}';
+
+            const box = document.createElement('span');
+            box.className = 'pm-box';
+            box.setAttribute('aria-live', 'polite');
+
+            const link = document.createElement('a');
+            link.className = 'pm-link';
+            link.href = '#contact';
+            link.textContent = addr;
+            link.addEventListener('click', (ev) => {
+                if (!ev.isTrusted) return;
+                ev.preventDefault();
+                window.location.href = ['m', 'a', 'i', 'l', 't', 'o', ':'].join('') + decodeAddr();
+            });
+
+            const copyBtn = document.createElement('button');
+            copyBtn.type = 'button';
+            copyBtn.className = 'pm-copy-btn';
+            const copyTextIdle = lang === 'de' ? 'Kopieren' : 'Copy';
+            const copyTextDone = lang === 'de' ? 'Kopiert ✓' : 'Copied ✓';
+            copyBtn.textContent = copyTextIdle;
+            copyBtn.setAttribute('aria-label', lang === 'de' ? 'E-Mail-Adresse kopieren' : 'Copy email address');
+            copyBtn.addEventListener('click', (ev) => {
+                if (!ev.isTrusted) return;
+                copyText(decodeAddr()).then(() => {
+                    copyBtn.textContent = copyTextDone;
+                    setTimeout(() => { copyBtn.textContent = copyTextIdle; }, 1800);
+                });
+            });
+
+            box.appendChild(link);
+            box.appendChild(copyBtn);
+            shadow.appendChild(style);
+            shadow.appendChild(box);
+
+            btn.hidden = true;
+            btn.setAttribute('aria-expanded', 'true');
+            link.focus();
+        });
+    });
+})();
+</script>`;
+
+    return {
+        deHtml: buildWidget('de'),
+        enHtml: buildWidget('en'),
+        styles,
+        scriptHtml
+    };
 }
 
 async function copyDir(src, dest) {
@@ -269,29 +566,36 @@ async function build() {
 
     // --- LEGAL & PRIVACY PAGES ---
     const legalPages = [
-        { file: 'legal.html', title: 'Legal Notice', slug: 'legal.html' },
-        { file: 'privacy.html', title: 'Privacy Policy', slug: 'privacy.html' }
+        { file: 'legal.html', title: 'Impressum / Legal Notice', slug: 'legal.html' },
+        { file: 'privacy.html', title: 'Datenschutz / Privacy Policy', slug: 'privacy.html' }
     ];
 
     for (const page of legalPages) {
         try {
-            const content = await fs.readFile(page.file, 'utf-8');
+            const bundle = createProtectedEmailBundle();
+            let content = await readCleanText(page.file);
+            content = content
+                .replace(/{{PROTECTED_EMAIL_DE}}/g, () => bundle.deHtml)
+                .replace(/{{PROTECTED_EMAIL_EN}}/g, () => bundle.enHtml);
+            content += bundle.scriptHtml;
+
             const finalHtml = renderTemplate(TEMPLATE, {
                 title: `${page.title} | Kanito`,
                 description: `Legal information for Kanito.`,
                 image: `${DOMAIN}/logo.png`,
                 url: `${DOMAIN}/${page.slug}`,
                 year: YEAR,
+                robots: 'noindex, nofollow, noarchive, nosnippet',
                 jsonLd: '',
                 content: content,
-                themeStyles: '',
+                themeStyles: bundle.styles,
                 shaderPalette: DEFAULT_SHADER_PALETTE
             });
 
             await fs.writeFile(`dist/${page.slug}`, finalHtml);
-            console.log(`Generated themed ${page.slug}`);
+            console.log(`Generated protected ${page.slug} [NOINDEX]`);
         } catch (e) {
-            console.log(`Note: Could not generate ${page.file}`);
+            console.error(`Note: Could not generate ${page.file}`, e);
         }
     }
 
@@ -1075,13 +1379,38 @@ async function build() {
     }
 
     // --- SITEMAP & ROBOTS ---
-    sitemapUrls += `<url><loc>${DOMAIN}/legal.html</loc><priority>0.3</priority></url>\n`;
-    sitemapUrls += `<url><loc>${DOMAIN}/privacy.html</loc><priority>0.3</priority></url>\n`;
-
+    // Legal and privacy pages are excluded from sitemap.xml to minimize email scraper exposure
     const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapUrls}</urlset>`;
     await fs.writeFile('dist/sitemap.xml', sitemap);
 
-    const robotsTxt = `User-agent: *\nAllow: /\nDisallow: /photos/edit/\nDisallow: /sys/\n\nSitemap: ${DOMAIN}/sitemap.xml`;
+    const blockedBots = [
+        'CCBot',
+        'ia_archiver',
+        'GPTBot',
+        'ChatGPT-User',
+        'ClaudeBot',
+        'anthropic-ai',
+        'Bytespider',
+        'AhrefsBot',
+        'SemrushBot',
+        'MJ12bot',
+        'DotBot',
+        'BLEXBot',
+        'PetalBot',
+        'DataForSeoBot',
+        'Scrapy',
+        'EmailCollector',
+        'EmailSiphon',
+        'EmailWolf',
+        'ExtractorPro',
+        'CherryPicker',
+        'WebEMailExtrac'
+    ];
+    const botRules = blockedBots.map((bot) =>
+        `User-agent: ${bot}\nDisallow: /legal.html\nDisallow: /privacy.html\nDisallow: /photos/edit/\nDisallow: /sys/`
+    ).join('\n\n');
+
+    const robotsTxt = `${botRules}\n\nUser-agent: *\nAllow: /\nDisallow: /photos/edit/\nDisallow: /sys/\n\nSitemap: ${DOMAIN}/sitemap.xml`;
     await fs.writeFile('dist/robots.txt', robotsTxt);
 
     console.log('Build successful! ✅ All pages generated.');
