@@ -8,6 +8,49 @@
   },
   "photos": [
     {
+      "id": "photo-mxw4a0ir-77i5",
+      "title": "SHROOMS 2.0",
+      "photographer": "Samuel",
+      "instagram": "@m77samy",
+      "description": "",
+      "location_name": "",
+      "has_location": false,
+      "latitude": null,
+      "longitude": null,
+      "frame": "none",
+      "frame_width": null,
+      "medium": "analog",
+      "film": "Kodak Portra 400",
+      "year": "2026",
+      "date": "2026-12-20",
+      "camera": "Nikon F601",
+      "lens": "Tamron Macro",
+      "focal_length": "90",
+      "aperture": "",
+      "shutter": "",
+      "iso": "400",
+      "filename": "photo-mxw4a0ir-77i5.bin",
+      "width": 1697,
+      "height": 2560,
+      "aspect_ratio": 0.6629,
+      "images": [
+        {
+          "filename": "photo-mxw4a0ir-77i5.bin",
+          "width": 1697,
+          "height": 2560,
+          "aspect_ratio": 0.6629
+        },
+        {
+          "filename": "photo-mxw4a31w-oab0.bin",
+          "width": 1697,
+          "height": 2560,
+          "aspect_ratio": 0.6629
+        }
+      ],
+      "views": 0,
+      "likes": 0
+    },
+    {
       "id": "photo-mxw48663-jd93",
       "title": "RED BERRIES",
       "photographer": "Samuel",
