@@ -8,6 +8,43 @@
   },
   "photos": [
     {
+      "id": "photo-mxw3vl11-pvn5",
+      "title": "TAKE IT EASY",
+      "photographer": "Samuel",
+      "instagram": "@m77samy",
+      "description": "",
+      "location_name": "",
+      "has_location": false,
+      "latitude": null,
+      "longitude": null,
+      "frame": "none",
+      "frame_width": null,
+      "medium": "analog",
+      "film": "Kodak Gold 200",
+      "year": "2026",
+      "date": "2026-12-20",
+      "camera": "Nikon F601",
+      "lens": "Tamron Macro",
+      "focal_length": "90",
+      "aperture": "",
+      "shutter": "",
+      "iso": "200",
+      "filename": "photo-mxw3vl11-pvn5.bin",
+      "width": 2560,
+      "height": 1697,
+      "aspect_ratio": 1.5085,
+      "images": [
+        {
+          "filename": "photo-mxw3vl11-pvn5.bin",
+          "width": 2560,
+          "height": 1697,
+          "aspect_ratio": 1.5085
+        }
+      ],
+      "views": 0,
+      "likes": 0
+    },
+    {
       "id": "photo-mxw3ra99-lciv",
       "title": "VIOLET BEAUTY",
       "photographer": "Samuel",
