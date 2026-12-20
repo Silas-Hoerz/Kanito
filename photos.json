@@ -8,6 +8,42 @@
   },
   "photos": [
     {
+      "id": "photo-mxw2lcgd-eapn",
+      "title": "LITTLE WORLD",
+      "photographer": "Samuel",
+      "instagram": "@m77samy",
+      "description": "",
+      "location_name": "",
+      "has_location": false,
+      "latitude": null,
+      "longitude": null,
+      "frame": "none",
+      "frame_width": null,
+      "medium": "digital",
+      "year": "2026",
+      "date": "2026-12-20",
+      "camera": "Nikon F601",
+      "lens": "Tamron Macro",
+      "focal_length": "90",
+      "aperture": "",
+      "shutter": "",
+      "iso": "Kodak gold 200",
+      "filename": "photo-mxw2lcgd-eapn.bin",
+      "width": 2560,
+      "height": 1697,
+      "aspect_ratio": 1.5085,
+      "images": [
+        {
+          "filename": "photo-mxw2lcgd-eapn.bin",
+          "width": 2560,
+          "height": 1697,
+          "aspect_ratio": 1.5085
+        }
+      ],
+      "views": 0,
+      "likes": 0
+    },
+    {
       "id": "photo-mxdu9vdf-7diq",
       "title": "Old Mountain Chapel",
       "photographer": "Silas",
