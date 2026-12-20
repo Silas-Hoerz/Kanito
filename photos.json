@@ -311,7 +311,7 @@
       "longitude": null,
       "frame": "none",
       "frame_width": null,
-      "medium": "digital",
+      "medium": "analog",
       "year": "2026",
       "date": "2026-12-20",
       "camera": "Nikon F601",
@@ -329,7 +329,11 @@
           "filename": "photo-mxw2lcgd-eapn.bin",
           "width": 2560,
           "height": 1697,
-          "aspect_ratio": 1.5085
+          "aspect_ratio": 1.5085,
+          "camera": "Nikon F601",
+          "lens": "Tamron Macro",
+          "focal_length": "90",
+          "iso": "Kodak gold 200"
         }
       ],
       "views": 0,
