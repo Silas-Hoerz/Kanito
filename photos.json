@@ -261,27 +261,39 @@
       "shutter": "",
       "iso": "200",
       "filename": "photo-mxw3ra99-lciv.bin",
-      "width": 2560,
-      "height": 1697,
-      "aspect_ratio": 1.5085,
+      "width": 1697,
+      "height": 2560,
+      "aspect_ratio": 0.6629,
       "images": [
         {
           "filename": "photo-mxw3ra99-lciv.bin",
-          "width": 2560,
-          "height": 1697,
-          "aspect_ratio": 1.5085
+          "width": 1697,
+          "height": 2560,
+          "aspect_ratio": 0.6629,
+          "camera": "Nikon F601",
+          "lens": "Tamron Macro",
+          "focal_length": "90",
+          "iso": "200"
         },
         {
           "filename": "photo-mxw3rckf-4vs5.bin",
-          "width": 2560,
-          "height": 1697,
-          "aspect_ratio": 1.5085
+          "width": 1697,
+          "height": 2560,
+          "aspect_ratio": 0.6629,
+          "camera": "Nikon F601",
+          "lens": "Tamron Macro",
+          "focal_length": "90",
+          "iso": "200"
         },
         {
           "filename": "photo-mxw3reyc-z0ee.bin",
           "width": 2560,
           "height": 1697,
-          "aspect_ratio": 1.5085
+          "aspect_ratio": 1.5085,
+          "camera": "Nikon F601",
+          "lens": "Tamron Macro",
+          "focal_length": "90",
+          "iso": "200"
         }
       ],
       "views": 0,
