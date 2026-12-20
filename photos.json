@@ -147,15 +147,19 @@
       "shutter": "",
       "iso": "200",
       "filename": "photo-mxw46c64-ihj3.bin",
-      "width": 2560,
-      "height": 1697,
-      "aspect_ratio": 1.5085,
+      "width": 1697,
+      "height": 2560,
+      "aspect_ratio": 0.6629,
       "images": [
         {
           "filename": "photo-mxw46c64-ihj3.bin",
-          "width": 2560,
-          "height": 1697,
-          "aspect_ratio": 1.5085
+          "width": 1697,
+          "height": 2560,
+          "aspect_ratio": 0.6629,
+          "camera": "Nikon F601",
+          "lens": "Tamron 25-90",
+          "focal_length": "25",
+          "iso": "200"
         }
       ],
       "views": 0,
